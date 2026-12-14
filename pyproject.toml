@@ -72,6 +72,11 @@ manylinux-aarch64-image = "manylinux2014"
 archs = ["x86_64", "arm64"]
 before-all = "rustup target add x86_64-apple-darwin aarch64-apple-darwin"
 
+# Rust supports macOS 10.12 and later, so the Intel wheels can't claim 10.9.
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_x86_64"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.12" }
+
 # Tag the glibc wheels for the oldest glibc they run on, 2.17, and nothing newer.
 [[tool.cibuildwheel.overrides]]
 select = "*-manylinux_x86_64"

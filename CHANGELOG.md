@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Wheels are about 0.4 MB installed, up from 0.1 MB.
 
+- Intel macOS wheels need macOS 10.12 or later, the oldest Rust supports.
+  They ran on 10.9.
+
 ### Added
 
 - The resampler is also a Rust crate, `pipecat-resampler`, with the same

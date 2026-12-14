@@ -31,7 +31,7 @@ The extension uses Python's stable ABI, so one wheel per platform covers Python 
 | Platform | Wheels |
 |---|---|
 | Linux x86-64 and ARM64 | manylinux (glibc 2.17 or later) and musllinux (Alpine 3.13 or later) |
-| macOS | x86-64 and ARM64 |
+| macOS | x86-64 (10.12 or later) and ARM64 (11 or later) |
 | Windows | x86-64 |
 
 ## Why it exists
