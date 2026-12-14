@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
 ### Changed
 
 - The extension is now written in Rust, with [PyO3](https://pyo3.rs)
-  bindings, in place of C. The Python API and the output are the same: every
-  kernel gives the same samples, bit for bit, as before. Streaming and whole
-  clips take 5 to 10% less CPU at most rate pairs, and about 5% more at
-  44.1 → 16 kHz.
+  bindings, in place of C. The Python API is the same, and so is the output:
+  on x86-64, every kernel gives the same samples as 0.2.0, bit for bit.
+  Streaming and whole clips take 5 to 10% less CPU at most rate pairs, and
+  about 5% more at 44.1 → 16 kHz.
 
 - Windows wheels use the AVX2 kernel where the CPU has it. They used SSE2.
 
@@ -24,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The resampler is also a Rust crate, `pipecat-resampler`, with the same
-  `Resampler` and `StreamResampler`.
+- The resampler is also a Rust crate, `pipecat-resampler` in
+  `crates/resampler`, with the same `Resampler` and `StreamResampler`. It
+  isn't published on crates.io.
 
 ## [0.2.0] - 2026-11-08
 
