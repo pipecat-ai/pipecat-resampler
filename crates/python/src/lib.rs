@@ -278,6 +278,9 @@ impl PyStreamResampler {
     fn flush<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let samples = self.inner.flush_len() * self.inner.channels();
         let result = samples_bytes(py, samples, |out| self.inner.flush(out), self.args);
+        // flush resets on its own, but it never runs if the bytes object
+        // can't be allocated, and the resampler resets then too, as it did in
+        // 0.2.
         self.inner.reset();
         result
     }
