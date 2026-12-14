@@ -27,6 +27,11 @@ jobs:
             echo "Tag $GITREF doesn't match version $version in pyproject.toml"
             exit 1
           fi
+          crate=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])")
+          if [ "${GITREF#v}" != "$crate" ]; then
+            echo "Tag $GITREF doesn't match version $crate in Cargo.toml"
+            exit 1
+          fi
 
       # The release notes come from this section, so a version without one
       # stops here, before anything is published.

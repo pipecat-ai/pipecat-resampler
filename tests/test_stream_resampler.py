@@ -216,3 +216,13 @@ def test_partial_frames_are_refused():
 def test_bad_channel_counts_are_refused(channels):
     with pytest.raises(ValueError, match="channels must be positive"):
         StreamResampler(16000, 8000, channels=channels)
+
+
+@pytest.mark.parametrize("channels", [2, 3])
+def test_chunks_too_short_for_an_output_frame(channels):
+    signal = interleave(*(noise(48000, 0.1, seed=c) for c in range(channels)))
+    frames = signal.reshape(-1, channels)
+    r = StreamResampler(48000, 16000, channels=channels)
+    out = np.concatenate([o for f in frames for o in run(r, [f])]).reshape(-1, channels)
+    alone = StreamResampler(48000, 16000, channels=channels).process(signal.tobytes())
+    assert np.array_equal(out.reshape(-1), np.frombuffer(alone, dtype=np.int16))

@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
 
 [project]
 name = "pipecat-resampler"
@@ -14,7 +14,8 @@ keywords = ["audio", "resampling", "real-time", "voice"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "Programming Language :: C",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
     "Programming Language :: Python :: 3",
     "Topic :: Multimedia :: Sound/Audio :: Conversion",
 ]
@@ -27,11 +28,24 @@ Issues = "https://github.com/pipecat-ai/pipecat-resampler/issues"
 [dependency-groups]
 dev = ["pytest>=8", "numpy>=1.26", "soxr>=1.0"]
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.maturin]
+manifest-path = "crates/python/Cargo.toml"
+module-name = "pipecat_resampler._resampler"
+python-source = "python"
+include = [
+    { path = "tests/**/*.py", format = "sdist" },
+    { path = "scripts/**/*.py", format = "sdist" },
+]
 
-[tool.setuptools.package-data]
-pipecat_resampler = ["py.typed", "*.pyi"]
+# Rebuild the extension on `uv sync` and `uv run` when the Rust code changes.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "crates/**/Cargo.toml" },
+    { file = "crates/**/*.rs" },
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -46,8 +60,22 @@ skip = "*-win32 *-manylinux_i686 *-musllinux_i686"
 test-requires = ["pytest", "numpy"]
 test-command = "pytest {project}/tests"
 
+# The Linux images don't come with Rust. manylinux2014 links the extension
+# against glibc 2.17, so Rust's standard library uses nothing newer.
+[tool.cibuildwheel.linux]
+before-all = "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
+manylinux-x86_64-image = "manylinux2014"
+manylinux-aarch64-image = "manylinux2014"
+
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]
+before-all = "rustup target add x86_64-apple-darwin aarch64-apple-darwin"
+
+# Rust supports macOS 10.12 and later, so the Intel wheels can't claim 10.9.
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_x86_64"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.12" }
 
 # Tag the glibc wheels for the oldest glibc they run on, 2.17, and nothing newer.
 [[tool.cibuildwheel.overrides]]

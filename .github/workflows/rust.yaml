@@ -1,0 +1,52 @@
+name: rust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: Tests, ${{ matrix.kernel }} kernel
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, kernel: generic }
+          - { os: ubuntu-latest, kernel: sse2 }
+          - { os: ubuntu-latest, kernel: avx2 }
+          - { os: ubuntu-24.04-arm, kernel: generic }
+          - { os: ubuntu-24.04-arm, kernel: neon }
+    env:
+      PIPECAT_RESAMPLER_KERNEL: ${{ matrix.kernel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      # Debug builds check every slice index and integer overflow.
+      - name: Rust tests, debug build
+        run: cargo test -p pipecat-resampler
+
+      - name: Rust tests, release build
+        run: cargo test -p pipecat-resampler --release
+
+      - name: Python tests
+        run: |
+          uv sync
+          uv run python -c "import os; from pipecat_resampler import Resampler; kernel = Resampler(24000, 16000).kernel; assert kernel == os.environ['PIPECAT_RESAMPLER_KERNEL'], kernel"
+          uv run pytest

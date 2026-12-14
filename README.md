@@ -6,7 +6,7 @@
 
 # pipecat-resampler
 
-A small C extension for Python that converts 16-bit PCM audio, mono or with interleaved channels, from one sample rate to another, as a stream of chunks or a whole clip at once. It's made for real-time voice pipelines, such as the ones built with [Pipecat](https://github.com/pipecat-ai/pipecat).
+A small Rust extension for Python that converts 16-bit PCM audio, mono or with interleaved channels, from one sample rate to another, as a stream of chunks or a whole clip at once. It's made for real-time voice pipelines, such as the ones built with [Pipecat](https://github.com/pipecat-ai/pipecat).
 
 ```python
 from pipecat_resampler import Resampler, StreamResampler
@@ -31,7 +31,7 @@ The extension uses Python's stable ABI, so one wheel per platform covers Python 
 | Platform | Wheels |
 |---|---|
 | Linux x86-64 and ARM64 | manylinux (glibc 2.17 or later) and musllinux (Alpine 3.13 or later) |
-| macOS | x86-64 and ARM64 |
+| macOS | x86-64 (10.12 or later) and ARM64 (11 or later) |
 | Windows | x86-64 |
 
 ## Why it exists
@@ -41,8 +41,8 @@ A voice pipeline resamples whenever its parts run at different rates: WebRTC aud
 We wanted one resampler built for that:
 
 - **Sinc quality.** A band-limited polyphase sinc filter, flat to 90% of the band, with about 90 dB of aliasing rejection.
-- **Fast.** C with SIMD, so one process can carry many streams at once.
-- **Small.** About 0.1 MB installed, with no runtime dependencies.
+- **Fast.** Rust with SIMD, so one process can carry many streams at once.
+- **Small.** About 0.4 MB installed, with no runtime dependencies.
 - **Steady output.** The same input size gives the same output size on every call, so nothing downstream has to absorb bursts or wait for audio that's held back.
 - **Low latency.** A fixed delay of a few milliseconds.
 - **Easy to ship.** BSD 2-Clause licensed, like Pipecat, with wheels for Linux (glibc 2.17 or later, and Alpine), macOS and Windows.
@@ -59,7 +59,7 @@ Each resampler converted 24 kHz noise to 16 kHz in 40 ms chunks. Aliasing is how
 
 | Resampler | Samples per 40 ms chunk (640 expected) | Aliasing | Install size |
 |---|---|---|---|
-| **pipecat-resampler** | 640 | -98 dB | 0.1 MB |
+| **pipecat-resampler** | 640 | -98 dB | 0.4 MB |
 | soxr VHQ | 0 to 1100 | -93 dB | 0.5 MB |
 | soxr QQ | 639 to 640 | -3 dB | 0.5 MB |
 | samplerate (libsamplerate) `sinc_medium` | 640, first chunk 594 | -100 dB | 1.8 MB |
@@ -169,14 +169,34 @@ pipecat-resampler is faster than soxr VHQ at 24 → 16, 24 → 8, 48 → 16 and 
 
 **Cost.** The filter does about 115 multiply-adds for every sample at the higher of the two rates, so 48 kHz input needs twice the work of 24 kHz input. Four outputs that share a phase can be computed in one pass, which loads each tap once for all four. Rates like 48 → 16, 24 → 16 and 8 → 16 kHz have a filter with at most four phases, so nearly every output is computed that way. The 44.1 kHz family has 160 phases or more, so a chunk only has four outputs on a phase when it's long, as with 40 ms chunks at 44.1 → 16 kHz and whole clips. NEON computes those four at a time and the rest one at a time, and the x86 kernels compute the whole family one at a time. The phases are stored in the order outputs use them, so a run of outputs reads its taps front to back.
 
-**Kernels.** The inner loop uses the fastest kernel the CPU supports: AVX2 with FMA or SSE2 on x86-64, NEON on ARM64, and plain C elsewhere. AVX2, SSE2 and NEON compute four outputs per pass where the filter allows it. NEON's four-wide pass gives each output exactly what its one-wide pass does, so it mixes the two on any filter without the output depending on how the input is chunked. Plain C, and SSE2 where it computes one output at a time, add mirrored samples before multiplying where a phase's taps are symmetric, which halves the multiplications. Set `PIPECAT_RESAMPLER_KERNEL` to `generic`, `sse2`, `avx2` or `neon` to force a kernel.
+**Kernels.** The inner loop uses the fastest kernel the CPU supports: AVX2 with FMA or SSE2 on x86-64, NEON on ARM64, and plain Rust elsewhere. AVX2, SSE2 and NEON compute four outputs per pass where the filter allows it. NEON's four-wide pass gives each output exactly what its one-wide pass does, so it mixes the two on any filter without the output depending on how the input is chunked. Plain Rust, and SSE2 where it computes one output at a time, add mirrored samples before multiplying where a phase's taps are symmetric, which halves the multiplications. Set `PIPECAT_RESAMPLER_KERNEL` to `generic`, `sse2`, `avx2` or `neon` to force a kernel.
+
+## Rust
+
+The resampler is a Rust crate, [`crates/resampler`](crates/resampler), and the Python package is its [PyO3](https://pyo3.rs) bindings, in [`crates/python`](crates/python). Rust programs can use the crate directly:
+
+```rust
+use pipecat_resampler::{Resampler, StreamResampler};
+
+let mut stream = StreamResampler::new(24000, 16000, 1)?;
+let chunk_16k = stream.process_to_vec(&chunk_24k)?;
+let tail = stream.flush_to_vec()?;
+
+let resampler = Resampler::new(48000, 16000, 1)?;
+let clip_16k = resampler.resample_to_vec(&clip_48k)?;
+```
 
 ## Development
+
+You need [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/). `uv sync` builds the extension with [maturin](https://www.maturin.rs), and rebuilds it when the Rust code changes.
 
 ```bash
 uv sync
 uv run pytest
 uv run python scripts/bench.py
+
+cargo test
+cargo run --release --example bench
 ```
 
 Wheels are built and tested with [cibuildwheel](https://cibuildwheel.pypa.io) on every pull request and every push to `main`.
