@@ -77,14 +77,14 @@ One stream at 24 → 16 kHz, in microseconds per chunk:
 
 | Resampler | 10 ms | 20 ms | 40 ms |
 |---|---|---|---|
-| **pipecat-resampler** | 2.0 | 3.9 | 7.5 |
-| soxr VHQ | 5.3 | 8.0 | 13.4 |
-| soxr QQ | 3.6 | 4.8 | 7.7 |
-| samplerate `sinc_medium` | 58.5 | 110.4 | 215.0 |
-| PyAV | 29.5 | 32.1 | 33.6 |
-| Speex quality 7 | 10.2 | 16.6 | 29.7 |
+| **pipecat-resampler** | 1.9 | 3.4 | 6.7 |
+| soxr VHQ | 5.3 | 7.7 | 12.9 |
+| soxr QQ | 3.5 | 4.4 | 6.6 |
+| samplerate `sinc_medium` | 55.9 | 101.0 | 197.5 |
+| PyAV | 26.5 | 28.1 | 30.8 |
+| Speex quality 7 | 9.2 | 14.9 | 25.7 |
 
-pipecat-resampler is the fastest at every chunk size, even against soxr QQ, which interpolates instead of filtering, and its lead grows as chunks get smaller.
+pipecat-resampler is the fastest with 10 and 20 ms chunks, even against soxr QQ, which interpolates instead of filtering, and level with soxr QQ with 40 ms chunks. Its lead grows as chunks get smaller.
 
 ### Streaming: by rate pair
 
@@ -92,14 +92,14 @@ One stream with 40 ms chunks, the size Pipecat's output transport sends, in micr
 
 | Resampler | 24 → 16 kHz | 24 → 8 kHz | 16 → 8 kHz | 8 → 16 kHz | 48 → 16 kHz | 44.1 → 16 kHz |
 |---|---|---|---|---|---|---|
-| **pipecat-resampler** | 7.6 | 6.2 | 4.7 | 6.4 | 11.9 | 19.4 |
-| soxr VHQ | 13.5 | 8.9 | 6.1 | 6.8 | 15.3 | 19.0 |
-| soxr QQ | 7.4 | 5.1 | 4.9 | 7.5 | 7.8 | 7.7 |
-| samplerate `sinc_medium` | 214.9 | 197.2 | 138.7 | 155.6 | 381.6 | 410.9 |
-| PyAV | 34.2 | 34.1 | 33.0 | 33.5 | 34.0 | 36.4 |
-| Speex quality 7 | 29.1 | 33.0 | 21.6 | 21.5 | 62.0 | 241.0 |
+| **pipecat-resampler** | 6.8 | 5.2 | 4.0 | 5.6 | 10.5 | 17.8 |
+| soxr VHQ | 12.8 | 9.6 | 5.9 | 6.5 | 14.2 | 17.8 |
+| soxr QQ | 6.8 | 4.6 | 4.5 | 6.8 | 7.0 | 6.9 |
+| samplerate `sinc_medium` | 196.6 | 182.1 | 128.8 | 145.0 | 359.1 | 391.3 |
+| PyAV | 31.6 | 31.6 | 30.3 | 31.3 | 34.0 | 34.7 |
+| Speex quality 7 | 26.7 | 30.6 | 20.1 | 18.9 | 55.8 | 219.6 |
 
-pipecat-resampler uses less CPU than soxr VHQ at every pair but 44.1 → 16 kHz, where the two are about the same: its filter has too many phases to compute four outputs at a time. pipecat-resampler's slowest case here, 19 µs per 40 ms chunk, is under 0.05% of one core.
+pipecat-resampler uses less CPU than soxr VHQ at every pair but 44.1 → 16 kHz, where the two are about the same: its filter has too many phases to compute four outputs at a time. pipecat-resampler's slowest case here, 18 µs per 40 ms chunk, is under 0.05% of one core.
 
 ### Streaming: multiple streams
 
@@ -107,14 +107,14 @@ A process carrying many calls runs many streams at once. Here, 64 streams at the
 
 | Resampler | 24 → 16 kHz | 48 → 16 kHz | 44.1 → 16 kHz |
 |---|---|---|---|
-| **pipecat-resampler** | 7.7 | 11.9 | 19.2 |
-| soxr VHQ | 16.9 | 20.2 | 25.6 |
-| soxr QQ | 7.6 | 7.9 | 7.8 |
-| samplerate `sinc_medium` | 214.3 | 382.0 | 408.8 |
-| PyAV | 33.7 | 36.8 | 37.7 |
-| Speex quality 7 | 29.4 | 62.1 | 241.5 |
+| **pipecat-resampler** | 6.8 | 10.7 | 18.6 |
+| soxr VHQ | 17.0 | 19.7 | 24.6 |
+| soxr QQ | 6.8 | 7.1 | 6.7 |
+| samplerate `sinc_medium` | 198.5 | 359.8 | 391.9 |
+| PyAV | 28.5 | 31.7 | 32.9 |
+| Speex quality 7 | 26.6 | 56.4 | 219.1 |
 
-pipecat-resampler costs the same per chunk as with one stream, because the streams share one filter and it stays in the CPU's cache. soxr VHQ costs a quarter to a third more than alone, and more than pipecat-resampler at all three pairs.
+pipecat-resampler costs the same per chunk as with one stream, because the streams share one filter and it stays in the CPU's cache. soxr VHQ costs a third to two fifths more than alone, and more than pipecat-resampler at all three pairs.
 
 ### Whole clips: quality
 
@@ -137,9 +137,9 @@ At 24 → 16 kHz, in milliseconds per clip:
 
 | Resampler | 0.2 s | 2 s | 8 s |
 |---|---|---|---|
-| **pipecat-resampler** | 0.04 | 0.37 | 1.48 |
-| soxr VHQ | 0.16 | 0.74 | 2.32 |
-| soxr HQ | 0.09 | 0.49 | 1.74 |
+| **pipecat-resampler** | 0.03 | 0.33 | 1.31 |
+| soxr VHQ | 0.15 | 0.62 | 2.12 |
+| soxr HQ | 0.08 | 0.44 | 1.58 |
 
 pipecat-resampler is the quickest at every length, most of all on short clips, because a `Resampler` designs its filter once while `soxr.resample()` designs one on every call.
 
@@ -149,11 +149,11 @@ For 2 s clips, in milliseconds per clip:
 
 | Resampler | 24 → 16 kHz | 24 → 8 kHz | 16 → 8 kHz | 8 → 16 kHz | 48 → 16 kHz | 44.1 → 16 kHz |
 |---|---|---|---|---|---|---|
-| **pipecat-resampler** | 0.38 | 0.30 | 0.23 | 0.30 | 0.59 | 0.93 |
-| soxr VHQ | 0.74 | 0.45 | 0.24 | 0.35 | 0.77 | 1.16 |
-| soxr HQ | 0.48 | 0.27 | 0.17 | 0.24 | 0.53 | 0.72 |
+| **pipecat-resampler** | 0.33 | 0.26 | 0.19 | 0.28 | 0.52 | 0.89 |
+| soxr VHQ | 0.62 | 0.41 | 0.24 | 0.27 | 0.70 | 1.01 |
+| soxr HQ | 0.44 | 0.25 | 0.16 | 0.21 | 0.49 | 0.68 |
 
-pipecat-resampler is faster than soxr VHQ at 24 → 16, 24 → 8, 48 → 16 and 44.1 → 16 kHz, and about the same at 16 → 8 and 8 → 16 kHz. soxr HQ is faster at every pair but 24 → 16 kHz.
+pipecat-resampler is faster than soxr VHQ at every pair but 8 → 16 kHz, where the two are about the same. soxr HQ is faster at 16 → 8, 8 → 16, 48 → 16 and 44.1 → 16 kHz, about the same at 24 → 8 kHz, and slower at 24 → 16 kHz.
 
 ## How it works
 
