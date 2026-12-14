@@ -239,7 +239,9 @@ impl StreamResampler {
     ///
     /// Writes nothing when no audio has gone in since the resampler was
     /// created, flushed or reset. Fails, without changing the resampler, if
-    /// `output` holds fewer than `flush_len` frames.
+    /// `output` holds fewer than `flush_len` frames. If it fails for another
+    /// reason, such as a buffer that can't grow, it still resets, and the
+    /// delayed audio is lost.
     pub fn flush(&mut self, output: &mut [i16]) -> Result<usize, Error> {
         let written = self.run(Input::Silence, self.flush_frames(), output);
         if written != Err(Error::OutputTooSmall) {
