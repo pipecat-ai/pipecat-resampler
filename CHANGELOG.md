@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the Rust crate, `process`, `resample` and `flush` return the number of
+  frames they wrote, like `output_len`, `flush_len` and `delay` count. They
+  returned samples. The Python package doesn't change.
+
+- In the Rust crate, an output buffer too small for a call gives
+  `Error::OutputTooSmall` and leaves the resampler as it was. It panicked.
+
+- In the Rust crate, `Kernel` is `#[non_exhaustive]`, so later releases can
+  add kernels.
+
+### Added
+
+- `in_rate()` and `out_rate()` on the Rust crate's `Resampler` and
+  `StreamResampler`.
+
+### Performance
+
+- `StreamResampler::flush` in the Rust crate no longer allocates.
+
 ## [0.3.0] - 2026-12-13
 
 ### Changed

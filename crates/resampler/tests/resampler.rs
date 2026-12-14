@@ -256,3 +256,48 @@ fn resamplers_between_the_same_rates_share_a_filter() {
     assert!(Arc::ptr_eq(a.filter(), b.filter()));
     assert!(!Arc::ptr_eq(a.filter(), c.filter()));
 }
+
+#[test]
+fn calls_return_the_frames_they_write() {
+    let mut r = StreamResampler::new(48000, 16000, 2).unwrap();
+    let mut out = vec![0; 2 * 640];
+    assert_eq!(r.process(&noise(2 * 1920, 9), &mut out), Ok(640));
+    let tail = r.flush_len();
+    assert!(tail > 0);
+    assert_eq!(r.flush(&mut out), Ok(tail));
+    let clip = Resampler::new(48000, 16000, 2).unwrap();
+    assert_eq!(clip.resample(&noise(2 * 1920, 9), &mut out), Ok(640));
+    let mut same = StreamResampler::new(16000, 16000, 2).unwrap();
+    assert_eq!(same.process(&noise(2 * 100, 9), &mut out), Ok(100));
+}
+
+#[test]
+fn a_short_output_is_refused_without_changing_the_resampler() {
+    let signal = noise(2 * 1920, 10);
+    let mut fresh = StreamResampler::new(48000, 16000, 2).unwrap();
+    let expected = fresh.process_to_vec(&signal).unwrap();
+    let expected_tail = fresh.flush_to_vec().unwrap();
+
+    let mut r = StreamResampler::new(48000, 16000, 2).unwrap();
+    let mut short = vec![0; 2 * 640 - 1];
+    assert_eq!(r.process(&signal, &mut short), Err(Error::OutputTooSmall));
+    assert_eq!(r.process_to_vec(&signal).unwrap(), expected);
+    let mut short = vec![0; 2 * r.flush_len() - 1];
+    assert_eq!(r.flush(&mut short), Err(Error::OutputTooSmall));
+    assert_eq!(r.flush_to_vec().unwrap(), expected_tail);
+
+    let clip = Resampler::new(48000, 16000, 2).unwrap();
+    let mut short = vec![0; 2 * 640 - 1];
+    assert_eq!(
+        clip.resample(&signal, &mut short),
+        Err(Error::OutputTooSmall)
+    );
+}
+
+#[test]
+fn resamplers_report_their_rates() {
+    let r = Resampler::new(44100, 16000, 2).unwrap();
+    assert_eq!((r.in_rate(), r.out_rate(), r.channels()), (44100, 16000, 2));
+    let s = StreamResampler::new(16000, 44100, 1).unwrap();
+    assert_eq!((s.in_rate(), s.out_rate(), s.channels()), (16000, 44100, 1));
+}

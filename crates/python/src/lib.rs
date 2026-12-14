@@ -11,9 +11,9 @@ use std::mem::MaybeUninit;
 
 use pipecat_resampler as rs;
 use pyo3::exceptions::{PyMemoryError, PyValueError};
+use pyo3::ffi;
 use pyo3::prelude::*;
-use pyo3::types::PyBytes;
-use pyo3::{ffi, intern};
+use pyo3::types::{PyBytes, PyString};
 
 /// The rates and channel count a resampler was made with, as Python gave
 /// them, for its properties and error messages.
@@ -220,7 +220,7 @@ impl PyResampler {
 
     /// Name of the dot-product kernel in use: avx2, sse2, neon or generic.
     #[getter]
-    fn kernel<'py>(&self, py: Python<'py>) -> &Bound<'py, pyo3::types::PyString> {
+    fn kernel<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {
         kernel_name(py, self.inner.kernel())
     }
 }
@@ -314,18 +314,13 @@ impl PyStreamResampler {
 
     /// Name of the dot-product kernel in use: avx2, sse2, neon or generic.
     #[getter]
-    fn kernel<'py>(&self, py: Python<'py>) -> &Bound<'py, pyo3::types::PyString> {
+    fn kernel<'py>(&self, py: Python<'py>) -> Bound<'py, PyString> {
         kernel_name(py, self.inner.kernel())
     }
 }
 
-fn kernel_name(py: Python<'_>, kernel: rs::Kernel) -> &Bound<'_, pyo3::types::PyString> {
-    match kernel {
-        rs::Kernel::Generic => intern!(py, "generic"),
-        rs::Kernel::Sse2 => intern!(py, "sse2"),
-        rs::Kernel::Avx2 => intern!(py, "avx2"),
-        rs::Kernel::Neon => intern!(py, "neon"),
-    }
+fn kernel_name(py: Python<'_>, kernel: rs::Kernel) -> Bound<'_, PyString> {
+    PyString::intern(py, kernel.name())
 }
 
 /// Number of filters the resamplers are sharing.

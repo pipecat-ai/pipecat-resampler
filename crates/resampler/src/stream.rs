@@ -28,6 +28,13 @@ fn whole_frames(samples: usize, channels: usize) -> Result<usize, Error> {
     }
 }
 
+/// The input to a streaming call: interleaved samples, or frames of silence.
+#[derive(Clone, Copy)]
+enum Input<'a> {
+    Samples(&'a [i16]),
+    Silence,
+}
+
 /// One-shot resampler for whole clips of 16-bit PCM.
 ///
 /// Its output lines up with its input and holds the clip's length at the
@@ -62,6 +69,16 @@ impl Resampler {
         &self.filter
     }
 
+    /// Input sample rate in Hz.
+    pub fn in_rate(&self) -> u32 {
+        self.filter.in_rate()
+    }
+
+    /// Output sample rate in Hz.
+    pub fn out_rate(&self) -> u32 {
+        self.filter.out_rate()
+    }
+
     /// Number of interleaved channels.
     pub fn channels(&self) -> usize {
         self.channels
@@ -78,15 +95,16 @@ impl Resampler {
     }
 
     /// Resamples a whole clip of interleaved frames into `output` and returns
-    /// the number of samples written.
+    /// the number of frames written, [`output_len`](Self::output_len) of the
+    /// input's frames.
     ///
-    /// Fails if `input` holds a partial frame.
-    ///
-    /// # Panics
-    ///
-    /// If `output` holds fewer than [`output_len`](Self::output_len) frames.
+    /// Fails if `input` holds a partial frame, if `output` holds fewer frames
+    /// than the clip gives, or if a working buffer can't be allocated.
     pub fn resample(&self, input: &[i16], output: &mut [i16]) -> Result<usize, Error> {
-        whole_frames(input.len(), self.channels)?;
+        let frames = whole_frames(input.len(), self.channels)?;
+        if output.len() < self.output_len(frames) * self.channels {
+            return Err(Error::OutputTooSmall);
+        }
         self.filter.resample(self.channels, input, output)
     }
 
@@ -149,6 +167,16 @@ impl StreamResampler {
         &self.filter
     }
 
+    /// Input sample rate in Hz.
+    pub fn in_rate(&self) -> u32 {
+        self.filter.in_rate()
+    }
+
+    /// Output sample rate in Hz.
+    pub fn out_rate(&self) -> u32 {
+        self.filter.out_rate()
+    }
+
     /// Number of interleaved channels.
     pub fn channels(&self) -> usize {
         self.channels
@@ -186,58 +214,15 @@ impl StreamResampler {
     }
 
     /// Resamples a chunk of interleaved frames into `output` and returns the
-    /// number of samples written.
+    /// number of frames written, [`output_len`](Self::output_len) of the
+    /// input's frames.
     ///
-    /// Fails if `input` holds a partial frame, or if the resampler's buffers
-    /// can't grow to hold it.
-    ///
-    /// # Panics
-    ///
-    /// If `output` holds fewer than [`output_len`](Self::output_len) frames.
+    /// Fails, without changing the resampler, if `input` holds a partial
+    /// frame, if `output` holds fewer frames than the chunk gives, or if the
+    /// resampler's buffers can't grow to hold the chunk.
     pub fn process(&mut self, input: &[i16], output: &mut [i16]) -> Result<usize, Error> {
-        let channels = self.channels;
-        let in_frames = whole_frames(input.len(), channels)?;
-        let count = self.output_len(in_frames);
-        let samples = count * channels;
-        assert!(
-            output.len() >= samples,
-            "output holds {} samples, needs {samples}",
-            output.len()
-        );
-        let f = Arc::clone(&self.filter);
-        if f.is_passthrough() {
-            output[..samples].copy_from_slice(input);
-            return Ok(samples);
-        }
-        if in_frames == 0 {
-            return Ok(0);
-        }
-
-        let hist = f.history();
-        let tail = f.tail();
-        let need = hist + in_frames + tail;
-        for buf in &mut self.bufs {
-            if buf.len() < need {
-                buf.try_reserve_exact(need - buf.len())
-                    .map_err(|_| Error::OutOfMemory)?;
-                buf.resize(need, 0.0);
-            }
-        }
-
-        for (c, buf) in self.bufs.iter_mut().enumerate() {
-            load_channel(&mut buf[hist..hist + in_frames], input, channels, c);
-            buf[hist + in_frames..need].fill(0.0);
-            // A short chunk can amount to less than one output frame.
-            if count > 0 {
-                let out = &mut output[c..samples];
-                f.filter_channel(buf, self.offset as usize, count, channels, out);
-            }
-            buf.copy_within(in_frames..in_frames + hist, 0);
-        }
-        self.offset =
-            self.offset + count as u64 * f.down() as u64 - in_frames as u64 * f.up() as u64;
-        self.pending = true;
-        Ok(samples)
+        let in_frames = whole_frames(input.len(), self.channels)?;
+        self.run(Input::Samples(input), in_frames, output)
     }
 
     /// Resamples a chunk of interleaved frames into a new vector.
@@ -249,18 +234,17 @@ impl StreamResampler {
     }
 
     /// Writes the audio the filter is delaying into `output`, resets for the
-    /// next stream, and returns the number of samples written.
+    /// next stream, and returns the number of frames written,
+    /// [`flush_len`](Self::flush_len).
     ///
     /// Writes nothing when no audio has gone in since the resampler was
-    /// created, flushed or reset.
-    ///
-    /// # Panics
-    ///
-    /// If `output` holds fewer than [`flush_len`](Self::flush_len) frames.
+    /// created, flushed or reset. Fails, without changing the resampler, if
+    /// `output` holds fewer than `flush_len` frames.
     pub fn flush(&mut self, output: &mut [i16]) -> Result<usize, Error> {
-        let silence = vec![0; self.flush_frames() * self.channels];
-        let written = self.process(&silence, output);
-        self.reset();
+        let written = self.run(Input::Silence, self.flush_frames(), output);
+        if written != Err(Error::OutputTooSmall) {
+            self.reset();
+        }
         written
     }
 
@@ -282,6 +266,63 @@ impl StreamResampler {
         }
         self.offset = 0;
         self.pending = false;
+    }
+
+    /// Resamples `in_frames` frames of `input` into `output` and returns the
+    /// number of frames written.
+    fn run(
+        &mut self,
+        input: Input<'_>,
+        in_frames: usize,
+        output: &mut [i16],
+    ) -> Result<usize, Error> {
+        let channels = self.channels;
+        let count = self.output_len(in_frames);
+        let samples = count * channels;
+        if output.len() < samples {
+            return Err(Error::OutputTooSmall);
+        }
+        let f = Arc::clone(&self.filter);
+        if f.is_passthrough() {
+            match input {
+                Input::Samples(input) => output[..samples].copy_from_slice(input),
+                Input::Silence => output[..samples].fill(0),
+            }
+            return Ok(count);
+        }
+        if in_frames == 0 {
+            return Ok(0);
+        }
+
+        let hist = f.history();
+        let tail = f.tail();
+        let need = hist + in_frames + tail;
+        for buf in &mut self.bufs {
+            if buf.len() < need {
+                buf.try_reserve_exact(need - buf.len())
+                    .map_err(|_| Error::OutOfMemory)?;
+                buf.resize(need, 0.0);
+            }
+        }
+
+        for (c, buf) in self.bufs.iter_mut().enumerate() {
+            let fresh = &mut buf[hist..hist + in_frames];
+            match input {
+                Input::Samples(input) => load_channel(fresh, input, channels, c),
+                Input::Silence => fresh.fill(0.0),
+            }
+            buf[hist + in_frames..need].fill(0.0);
+            // A short chunk can amount to less than one output frame.
+            if count > 0 {
+                let out = &mut output[c..samples];
+                f.filter_channel(buf, self.offset as usize, count, channels, out);
+            }
+            buf.copy_within(in_frames..in_frames + hist, 0);
+        }
+        self.offset =
+            self.offset + count as u64 * f.down() as u64 - in_frames as u64 * f.up() as u64;
+        self.pending = true;
+        Ok(count)
     }
 
     /// Input frames of silence that push the delayed audio out. With nothing

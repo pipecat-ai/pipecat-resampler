@@ -205,7 +205,7 @@ impl Filter {
 
     /// Resamples a whole clip of `channels` interleaved channels into
     /// `output`, which holds `resample_len` frames, and returns the number of
-    /// samples written.
+    /// frames written.
     ///
     /// Output frame n is the clip at input frame n × in_rate / out_rate. The
     /// clip is taken to be silent before and after.
@@ -218,14 +218,9 @@ impl Filter {
         let in_frames = input.len() / channels;
         let count = self.resample_len(in_frames);
         let samples = count * channels;
-        assert!(
-            output.len() >= samples,
-            "output holds {} samples, needs {samples}",
-            output.len()
-        );
         if self.passthrough {
             output[..samples].copy_from_slice(input);
-            return Ok(samples);
+            return Ok(count);
         }
         if count == 0 {
             return Ok(0);
@@ -243,7 +238,7 @@ impl Filter {
             load_channel(&mut b[hist..hist + in_frames], input, channels, c);
             self.filter_channel(&b, self.center, count, channels, &mut output[c..samples]);
         }
-        Ok(samples)
+        Ok(count)
     }
 
     pub(crate) fn is_passthrough(&self) -> bool {
@@ -462,6 +457,9 @@ type SharedFilters = Vec<((u32, u32), Weak<Filter>)>;
 static SHARED: Mutex<SharedFilters> = Mutex::new(Vec::new());
 
 /// Number of filters [`Filter::shared`] is handing out.
+///
+/// For the Python package's tests. It's hidden from the docs because it isn't
+/// part of the crate's API, and it can change or go in any release.
 #[doc(hidden)]
 pub fn shared_filter_count() -> usize {
     let shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
