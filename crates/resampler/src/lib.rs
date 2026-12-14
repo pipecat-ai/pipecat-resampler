@@ -54,6 +54,8 @@ pub enum Error {
     FilterTooLarge,
     /// The input holds a partial frame.
     PartialFrame,
+    /// The output buffer holds fewer frames than the call gives.
+    OutputTooSmall,
     /// A buffer couldn't be allocated.
     OutOfMemory,
 }
@@ -65,6 +67,7 @@ impl fmt::Display for Error {
             Error::InvalidChannels => "channels must be positive",
             Error::FilterTooLarge => "the filter between these rates would be too large",
             Error::PartialFrame => "audio must be whole frames",
+            Error::OutputTooSmall => "the output buffer is too small",
             Error::OutOfMemory => "out of memory",
         })
     }

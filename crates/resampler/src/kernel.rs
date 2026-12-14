@@ -17,7 +17,10 @@ use std::fmt;
 /// The fastest one the CPU supports is used: AVX2 with FMA or SSE2 on x86-64,
 /// NEON on ARM64, and plain Rust elsewhere. Set `PIPECAT_RESAMPLER_KERNEL` to
 /// `generic`, `sse2`, `avx2` or `neon` to force one where the CPU supports it.
+///
+/// Later releases may add kernels for other instruction sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Kernel {
     /// Plain Rust, on any CPU.
     Generic,
