@@ -1,3 +1,0 @@
-include src/pipecat_resampler/*.h
-recursive-include tests *.py
-recursive-include scripts *.py

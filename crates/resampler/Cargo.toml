@@ -1,0 +1,15 @@
+[package]
+name = "pipecat-resampler"
+description = "Sinc audio resampler for real-time voice, streaming or one clip at a time"
+readme = "README.md"
+keywords = ["audio", "resampling", "real-time", "voice", "dsp"]
+categories = ["multimedia::audio"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "pipecat_resampler"

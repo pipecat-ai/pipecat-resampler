@@ -1,0 +1,18 @@
+[package]
+name = "pipecat-resampler-python"
+description = "Python bindings for pipecat-resampler"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "_resampler"
+crate-type = ["cdylib"]
+
+[dependencies]
+pipecat-resampler = { path = "../resampler" }
+pyo3 = { version = "0.30", features = ["abi3-py311"] }

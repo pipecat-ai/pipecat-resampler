@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/resampler", "crates/python"]
+resolver = "3"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-2-Clause"
+repository = "https://github.com/pipecat-ai/pipecat-resampler"
+authors = ["Daily"]
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+strip = true
