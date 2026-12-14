@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
 ### Changed
 
 - In the Rust crate, `process`, `resample` and `flush` return the number of
